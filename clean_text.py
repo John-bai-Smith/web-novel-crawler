@@ -117,8 +117,10 @@ def build_ad_regex(keywords):
 
     regex_list = []
     for kw in keywords:
-        # 在字与字之间允许插入任意字符（包括中文）
-        pattern = ".*".join(re.escape(ch) for ch in kw)
+        # 在字与字之间允许插入4个任意字符（包括汉字）
+        max_gap = 4
+        gap = rf".{{0,{max_gap}}}"
+        pattern = gap.join(re.escape(ch) for ch in kw)
         # 内联开关 (?i:...) 让英文字母不区分大小写，作用范围仅限当前关键词
         regex_list.append(f"(?i:{pattern})")
     return "|".join(regex_list)
@@ -220,7 +222,7 @@ def clean_text(
 
 
 if __name__ == "__main__":
-    file_name = "578-628.txt"
+    file_name = "1.txt"
     added_suffix = "_old"
     folder = "kaf-cli_v1.3.6-3_windows_386"
     parent_dir = Path(__file__).resolve().parent.parent
