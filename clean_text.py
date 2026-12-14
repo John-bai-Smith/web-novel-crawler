@@ -7,7 +7,8 @@ from web_crawler import pad_to_width
 
 _CHAPTER_NUMBER = r"[0-9]+|[零〇○一二三四五六七八九十百千万两]+"
 _EXCESS_CHAPTER_TITLE_PATTERN = re.compile(
-    rf"^(?:第\s*(?:{_CHAPTER_NUMBER})\s*[卷部篇]\s*)?"
+    rf"^(?:\s*\w{{1,4}}[^\S\r\n]+)??"
+    rf"(?:第\s*(?:{_CHAPTER_NUMBER})\s*[卷部篇]\s*)?"
     rf"[^\w\r\n]*第\s*({_CHAPTER_NUMBER})\s*章\s*(.*?)\s*$"
 )
 
@@ -102,11 +103,19 @@ class _ExcessChapterNameCleaner:
                 self.nonempty_lines_since_heading += 1
             return line, None
 
-        if (
-            heading == self.last_heading
-            and self.nonempty_lines_since_heading <= self.max_gap
-        ):
-            return "", heading
+        if self.last_heading is not None:
+            last_number, last_title = self.last_heading
+            number, title = heading
+            if number == last_number and (
+                (title == last_title and self.nonempty_lines_since_heading <= self.max_gap)
+                or (
+                    self.nonempty_lines_since_heading == 0
+                    and last_title
+                    and 0 < len(title) - len(last_title) <= 8
+                    and title.startswith(last_title)
+                )
+            ):
+                return "", heading
 
         self.last_heading = heading
         self.nonempty_lines_since_heading = 0
