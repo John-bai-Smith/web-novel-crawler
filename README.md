@@ -15,6 +15,8 @@
 ## web_crawler.py
 
 - 从特定网站爬取文本
+- 在项目目录运行 `python web_crawler.py`，默认按小说网目录顺序下载，合并每章分页并写入 txt文件（UTF-8）。
+- 首次运行会新建文件。如果中断，将 `num_start` 改为第一章尚未写入的索引（从 0 开始），即可将后续章节追加到原文件。
 
 ## local_crawler.py
 

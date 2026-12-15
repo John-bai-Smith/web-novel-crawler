@@ -7,6 +7,9 @@ import signal
 import sys
 import unicodedata
 import re
+from urllib.parse import urljoin
+
+SHOUJIX_ROOT = "https://www.shoujix.com"
 file_address = 'demo_files/web_crawler/'
 
 # 从JSON文件中读取字典
@@ -29,7 +32,9 @@ def get_novel(url_index, num_start = 0, num_stop = float('inf')):
     num = num_start
     url_root = get_url_root(url_index)
     index_list = get_index(url_index, url_root)
-    with open(novel_name + ".txt", "a", encoding = "utf-8") as file:  #写入文件路径 + 章节名称 + 后缀    
+    downloaded = 0
+    mode = "x" if url_root == SHOUJIX_ROOT and num_start == 0 else "a"
+    with open(novel_name + ".txt", mode, encoding = "utf-8") as file:  #写入文件路径 + 章节名称 + 后缀    
         for chapter_list in index_list[num:]:
             current_time = time.time()
             # 判断是否需要跳过当前章节
@@ -41,13 +46,18 @@ def get_novel(url_index, num_start = 0, num_stop = float('inf')):
                 chapter_tmp = pad_to_width(chapter_list[0], 40)        
                 print(f"正在下载{num}：{chapter_tmp}  已运行时间：{format_time(current_time - start_time)}")
             
+            if url_root == SHOUJIX_ROOT:
+                # 抓取完整章节后再写入，便于从下一章续跑。
+                chapter_paragraphs = get_shoujix_chapter(chapter_list[1])
+
             file.write(f'\n\n\n{chapter_list[0]}\n\n') # 写入章节标题
             
             for chapter_url in chapter_list[1:]:
                 if chapter_url:        
-                    paragraphs_list = get_chapter(url_root, chapter_url) # 抓取单章的内容
+                    paragraphs_list = (chapter_paragraphs if url_root == SHOUJIX_ROOT
+                                       else get_chapter(url_root, chapter_url))
                     # 逐行写入章节内容
-                    first_iteration = True  # 标志变量，表示是否是第一次循环
+                    first_iteration = url_root != SHOUJIX_ROOT  # 手机小说网正文不含标题
                     for line in paragraphs_list:
                         line = line.get_text().strip()
                         if first_iteration: # 只在第一次循环时执行
@@ -58,6 +68,7 @@ def get_novel(url_index, num_start = 0, num_stop = float('inf')):
                 else:
                     print(f"空链接{num}：{chapter_list[0]}，已跳过")
                     continue
+            downloaded += 1
             if num >= num_stop:
                 break
             num = num + 1  # 章节计数加1
@@ -67,7 +78,7 @@ def get_novel(url_index, num_start = 0, num_stop = float('inf')):
             time.sleep(ran)
         
     # 后处理
-    post_process(num - num_start) 
+    post_process(downloaded) 
 
 def check_chapter_name(chapter_name, line):
     """去除章节内容第一行中的章节标题"""
@@ -133,6 +144,8 @@ def pad_to_width(s, width):
 def get_index(url_index, url_root):
     """从小说的目录页获取每章对应的网址，将url和目录名保存在列表中返回"""   
     bes = get_page(url_index, url_root)
+    if url_root == SHOUJIX_ROOT:
+        return get_shoujix_index(url_index, bes)
     index_list = process_index_page(url_root, bes)
     # ********************************************************** #
     # 增量更新时在此处加断点，查看index_list的值
@@ -141,10 +154,65 @@ def get_index(url_index, url_root):
 
 def get_page(url_page, url_root):
     """获取网页的html文本内容"""
-    req = requests.get(url = url_page, headers = header, timeout = 1000)
+    if url_root == SHOUJIX_ROOT:
+        for attempt in range(3):
+            try:
+                req = requests.get(url = url_page, headers = header, timeout = 30)
+                req.raise_for_status()
+                break
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+                if attempt == 2:
+                    raise
+                time.sleep(5)
+    else:
+        req = requests.get(url = url_page, headers = header, timeout = 1000)
     req.encoding = find_encoding.get(url_root)
     bes = BeautifulSoup(req.text, "lxml")
     return bes
+
+def get_shoujix_index(url_index, first_page):
+    """按下拉菜单顺序读取各页正文目录。"""
+    options = first_page.select('#indexselect option[value]')
+    page_urls = [urljoin(url_index, option['value']) for option in options] or [url_index]
+    index_list = []
+    seen = set()
+    for page_url in page_urls:
+        if page_url.rstrip('/') == url_index.rstrip('/'):
+            page = first_page
+        else:
+            page = get_page(page_url, SHOUJIX_ROOT)
+        # 正文目录位于最后一个标题后面，前面的链接是倒序的最新章节。
+        links = page.select('#list dl dt:last-of-type ~ dd a[href]')
+        if not links:
+            raise ValueError(f'未找到正文目录：{page_url}')
+        for link in links:
+            chapter_url = urljoin(page_url, link['href'])
+            if chapter_url not in seen:
+                index_list.append([link.get_text(strip=True), chapter_url])
+                seen.add(chapter_url)
+    return index_list
+
+
+def get_shoujix_chapter(chapter_url):
+    """合并“下一页”指向的正文，遇到“下一章”时结束。"""
+    paragraphs = []
+    visited = set()
+    while chapter_url:
+        if chapter_url in visited:
+            raise ValueError(f'章节分页链接重复：{chapter_url}')
+        visited.add(chapter_url)
+        page = get_page(chapter_url, SHOUJIX_ROOT)
+        body = extract_text(SHOUJIX_ROOT, page, find_content_params)
+        content = extract_paragraph(body, find_extract_params[SHOUJIX_ROOT]) if body else []
+        if not any(line.get_text(strip=True) for line in content):
+            raise ValueError(f'未找到章节正文：{chapter_url}')
+        paragraphs.extend(content)
+        next_link = page.select_one('a#next[href]')
+        if not next_link or next_link.get_text(strip=True) != '下一页':
+            break
+        chapter_url = urljoin(chapter_url, next_link['href'])
+    return paragraphs
+
 
 def process_index_page(url_root, beautifulsoup):
     """对目录页的html内容进行处理，获得章节网址-章节标题的列表"""
@@ -228,7 +296,7 @@ def get_url_root(url):
 def post_process(total_num):
     """打印脚本总运行时间和每章平均耗时"""
     total_time = count_total_time()
-    average_time = round(total_time / total_num)
+    average_time = round(total_time / total_num) if total_num else 0
     print("****     执行成功     ****")
     print(f"共下载{total_num}章，耗时{format_time(total_time)}，平均每章耗时{format_time(average_time)}")
 
@@ -254,9 +322,7 @@ def signal_handler(sig, frame):
 signal.signal(signal.SIGINT, signal_handler)
     
 if __name__ == '__main__':
-    num_start = 3537 # 决定了从第几章开始新增，用于增量式更新文本内容，默认为0
-    num_stop = 739 # 决定了从第几章结束新增，用于增量式更新文本内容，默认为无穷大
-    novel_name = "呢喃诗章"
-    url_index = "https://www.biquge123.uk/51669"
+    num_start = 1676  # 章节索引从 0 开始，用于增量追加
+    novel_name = "只有怪兽可以吗"
+    url_index = "https://www.shoujix.com/shoujixs_179502/"
     get_novel(url_index, num_start)
-    # get_novel(url_index, num_start, num_stop)

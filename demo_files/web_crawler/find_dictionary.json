@@ -21,7 +21,8 @@
         "https://www.qianyege.com": "gbk",
         "https://www.83zws.com": "utf-8",
         "https://www.69hsw.com": "utf-8",
-        "https://www.biquge123.uk": "utf-8"
+        "https://www.biquge123.uk": "utf-8",
+        "https://www.shoujix.com": "gbk"
     },
     "find_index_params": {
         "https://www.uuks5.com": ["ul", {"id": "chapterList"}],
@@ -37,7 +38,8 @@
         "https://www.qianyege.com": ["div", {"id": "content"}],
         "https://www.83zws.com": ["div", {"id": "booktxt"}],
         "https://www.69hsw.com": ["div", {"id": "booktxt"}],
-        "https://www.biquge123.uk": ["article", {"class": "article"}]
+        "https://www.biquge123.uk": ["article", {"class": "article"}],
+        "https://www.shoujix.com": ["article", {"id": "content"}]
     },
     "find_extract_params": {
         "https://www.uuks5.com": "p",
@@ -45,7 +47,8 @@
         "https://www.qianyege.com": "",
         "https://www.83zws.com": "p",
         "https://www.69hsw.com": "p",
-        "https://www.biquge123.uk": "p"
+        "https://www.biquge123.uk": "p",
+        "https://www.shoujix.com": "p"
     },
     "find_page_num": {
         "https://www.uuks5.com": 1,
@@ -61,7 +64,8 @@
         "https://www.qianyege.com",
         "https://www.83zws.com",
         "https://www.69hsw.com",
-        "https://www.biquge123.uk"
+        "https://www.biquge123.uk",
+        "https://www.shoujix.com"
     ],
     "ignore_html_check": [
         "https://www.biquge123.uk"
